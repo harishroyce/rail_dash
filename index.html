@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Thief Chase</title>
+<meta name="claude:search" content="Thief Chase is a 3D endless runner where you chase a thief along a city railway. Swipe to change lanes, jump and roll past trains, and close the gap to catch him.">
+<style>
+:root{color-scheme:light;--ink:#14213d;--sun:#ffd23f;--paper:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd8ff;color:var(--ink);font:700 15px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0}
+#hud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:12px;right:12px;display:flex;gap:8px;align-items:center}
+.box{background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:5px 12px;font-size:18px;font-weight:900}
+button{font:900 18px system-ui,sans-serif;color:var(--ink);background:var(--sun);border:3px solid var(--ink);border-radius:16px;box-shadow:0 5px 0 var(--ink);padding:12px;cursor:pointer}
+#pause{margin-left:auto;width:48px;height:48px;padding:0}
+#note{position:fixed;top:18%;width:100%;text-align:center;font-size:26px;font-weight:900;color:var(--paper);text-shadow:0 3px 0 var(--ink);pointer-events:none}
+#panel{position:fixed;inset:0;display:grid;place-items:end center;padding:0 0 calc(30px + env(safe-area-inset-bottom,0px))}
+.card{width:min(90vw,360px);padding:20px;text-align:center;background:var(--paper);border:4px solid var(--ink);border-radius:24px}
+h1{margin:0;font-size:42px;font-weight:1000;font-style:italic}
+.card button{width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="hud"><div class="box" id="score">0</div><div class="box">🪙 <span id="coins">0</span></div><div class="box">🏃 <span id="gap">10</span> m</div><button id="pause" aria-label="Pause" hidden>⏸</button></div>
+<div id="note"></div>
+<div id="panel"><div class="card">
+<h1 id="title">Thief Chase</h1>
+<p id="text">Catch the thief! Crashes and slow running let him escape.<br>Swipe ← → to change lane, ↑ to jump, ↓ to roll.<br>Arrow keys work too.</p>
+<button id="go">Run!</button>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const $=i=>document.getElementById(i);
+if(!window.THREE){$('text').textContent='The 3D engine did not load. Check your internet and reload.';$('go').hidden=true;return}
+const T=THREE,R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio||1,2));document.body.prepend(R.domElement);R.shadowMap.enabled=true;
+const S=new T.Scene();S.background=new T.Color('#8fd8ff');S.fog=new T.Fog('#8fd8ff',40,110);
+const cam=new T.PerspectiveCamera(65,1,.1,200);
+S.add(new T.HemisphereLight('#ffffff','#7a6a58',.85));const sun=new T.DirectionalLight('#fff2cc',.6);sun.position.set(5,12,6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-12,right:12,top:25,bottom:-12});S.add(sun);
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?72:58;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+const cube=new T.BoxGeometry(1,1,1),disc=new T.CylinderGeometry(.42,.42,.12,16),mats={};
+const mat=c=>mats[c]||(mats[c]=Object.assign(new T.MeshLambertMaterial({color:c}),{onBeforeCompile:h=>h.vertexShader=h.vertexShader.replace('#include <project_vertex>','vec4 mvPosition=modelViewMatrix*vec4(transformed,1.0);mvPosition.y-=mvPosition.z*mvPosition.z*.0022;gl_Position=projectionMatrix*mvPosition;')}));
+const long=new T.BoxGeometry(1,1,1,1,1,80);
+function B(p,w,h,d,c,x=0,y=0,z=0){const m=new T.Mesh(d>8?long:cube,mat(c));m.castShadow=d<20;m.receiveShadow=true;m.scale.set(w,h,d);m.position.set(x,y,z);p.add(m);return m}
+function G(p=S,x=0,y=0,z=0){const g=new T.Group();g.position.set(x,y,z);p.add(g);return g}
+const pick=a=>a[Math.random()*a.length|0],LX=l=>(l-1)*2.3;
+// world
+B(S,60,1,220,'#c9a875',0,-.6,-80);
+for(let l=0;l<3;l++){B(S,2.1,.1,220,'#8d7b68',LX(l),-.08,-80);for(const s of [-.6,.6])B(S,.12,.12,220,'#dfe6ee',LX(l)+s,.05,-80)}
+const scroll=[];
+for(let i=0;i<60;i++){const g=G(S,0,0,-i*2+6);for(let l=0;l<3;l++)B(g,1.8,.08,.45,'#6b4a35',LX(l));scroll.push([g,120])}
+for(let i=0;i<14;i++)for(const s of [-1,1]){const g=G(S,s*(8+Math.random()*2),0,-i*9+8),h=4+Math.random()*9;
+ B(g,5,h,7,pick(['#ff7b54','#ffb26b','#6bcB77','#4d96ff','#c77dff','#ff6b8b']),0,h/2);
+ for(let y=1.5;y<h-1;y+=2)for(const z of [-2,0,2])B(g,.1,1,1,'#fff6c2',-s*2.52,y,z);
+ B(g,5.4,.4,7.4,'#ffffff',0,h);scroll.push([g,126])}
+for(let i=0;i<5;i++){const g=G(S,0,0,-i*26-12);for(const s of [-1,1])B(g,.25,6,.25,'#14213d',s*4,3);B(g,8.2,.25,.25,'#14213d',0,6);scroll.push([g,130])}
+// characters
+const ball=new T.SphereGeometry(.5,20,14),tubes={};
+function E(p,w,h,d,c,x=0,y=0,z=0){const m=new T.Mesh(ball,mat(c));m.castShadow=true;m.scale.set(w,h,d);m.position.set(x,y,z);p.add(m);return m}
+function C(p,a,b,len,c,y){const k=a+'_'+b+'_'+len,m=new T.Mesh(tubes[k]||(tubes[k]=new T.CylinderGeometry(a,b,len,14)),mat(c));m.castShadow=true;m.position.y=y;p.add(m);return m}
+function person(shirt,pants,skin,hair){const g=G(),body=G(g),legs=[],knees=[],arms=[],elbows=[];
+ C(body,.3,.23,.7,shirt,1.27);E(body,.62,.3,.4,shirt,0,1.6);E(body,.48,.34,.36,pants,0,.93);
+ C(body,.09,.1,.18,skin,1.74);E(body,.44,.52,.46,skin,0,2.02);
+ E(body,.5,.4,.52,hair,0,2.14,.04);E(body,.4,.36,.3,hair,0,2.0,.12);
+ for(const x of [-.09,.09]){E(body,.09,.06,.04,'#ffffff',x,2.04,-.215);E(body,.045,.045,.03,'#2a1a10',x,2.04,-.235);E(body,.12,.03,.04,hair,x,2.11,-.22);E(body,.08,.13,.08,skin,x*2.5,2.0,0)}
+ E(body,.07,.1,.09,skin,0,1.97,-.23);E(body,.15,.04,.04,'#9c3d3d',0,1.88,-.205);
+ E(body,.46,.56,.24,'#ffd23f',0,1.34,.29);
+ for(const x of [-.15,.15]){const leg=G(body,x,.92),knee=G(leg,0,-.43);C(leg,.14,.11,.45,pants,-.21);E(knee,.22,.22,.22,pants);C(knee,.11,.08,.42,pants,-.21);E(knee,.22,.17,.42,'#ffffff',0,-.44,-.08);legs.push(leg);knees.push(knee)}
+ for(const x of [-.37,.37]){const arm=G(body,x,1.57),el=G(arm,0,-.35);E(arm,.23,.23,.23,shirt);C(arm,.1,.08,.36,shirt,-.18);E(el,.15,.15,.15,skin);C(el,.075,.055,.32,skin,-.16);E(el,.14,.18,.12,skin,0,-.37);arms.push(arm);elbows.push(el)}
+ return{g,body,legs,knees,arms,elbows}}
+const hero=person('#1f4fbf','#14213d','#c68642','#2b1a12'),bot=person('#222222','#444b5a','#e0ac69','#111111');
+E(bot.body,.46,.1,.47,'#000000',0,2.04,-.01);E(bot.body,.7,.75,.55,'#b8905a',0,1.35,.42);E(bot.body,.25,.2,.25,'#7a5a30',0,1.74,.42);
+const parts=[];function burst(x,y,z,c,n){while(n--){const m=E(S,.14,.14,.14,c,x,y,z);parts.push({m,t:.5,v:[Math.random()*6-3,Math.random()*5,Math.random()*6-3]})}}
+for(let i=0;i<7;i++){const g=G(S,i*11-33,20+i%3*3,-60);for(let k=0;k<3;k++)E(g,5,2.4,2,'#ffffff',k*2.4,k==1?.8:0)}
+E(hero.body,.54,.22,.54,'#0f1f44',0,2.27);B(hero.body,.34,.05,.26,'#0f1f44',0,2.22,-.3);B(hero.body,.1,.09,.04,'#ffd23f',0,2.29,-.27);
+for(let i=0;i<20;i++){const s=i%2?1:-1,g=G(S,s*5,0,8-i*6);C(g,.14,.2,1.4,'#7a4a2a',.7);E(g,1.5,1.3,1.5,'#3fae52',0,1.8);E(g,1,1,1,'#66cc5c',0,2.6);scroll.push([g,120])}
+for(let i=0;i<2;i++){const g=G(S,0,0,-40-i*65);for(const s of [-1,1])B(g,1,7,1.6,'#c0563f',s*4.6,3.5);B(g,10.4,1.2,1.8,'#e07a5f',0,7);B(g,10.6,.3,2,'#ffd23f',0,7.8);scroll.push([g,130])}
+const orb=new T.Mesh(ball,new T.MeshBasicMaterial({color:'#fff0a0',fog:false}));orb.scale.set(14,14,1);orb.position.set(-30,24,-120);S.add(orb);
+const lines=[];for(let i=0;i<22;i++){const m=B(S,.03,.03,2.6,'#ffffff',(i%2?1:-1)*(3.4+Math.random()*2.5),.5+Math.random()*4,-Math.random()*60);m.castShadow=false;m.visible=false;lines.push(m)}
+let gap=10,tl=1,ty=0,tv=0,troll=0,shake=0,catches=0;
+function run(c,t,air){c.legs.forEach((l,i)=>{const w=t+i*Math.PI,q=Math.sin(w);
+ l.rotation.x=air?(i?-.3:1):q*.85;c.knees[i].rotation.x=air?-1.3:-.25-Math.max(0,Math.cos(w))*1.3;
+ c.arms[i].rotation.x=air?1.8:-q*.9;c.elbows[i].rotation.x=air?.5:1.3})}
+// state
+let state='menu',objs=[],lane,prev,y,vy,roll,speed,dist,score,coins,next,safe,hurt,magnet,shield,noteT=0,time=0,last=0,ac;
+let best=0;try{best=+localStorage.getItem('railBest')||0}catch(e){}
+function beep(f,to,d){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='square';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
+const say=s=>{$('note').textContent=s;noteT=1.4};
+function add(type,l,z){const g=G(S,LX(l),0,z),o={g,type,l,len:.5};
+ if(type==='train'){o.len=9;const c=pick(['#e63946','#1d7ed6','#2a9d55','#f77f00']);B(g,2,2.7,9,c,0,1.6);B(g,2.05,.3,9.05,'#ffffff',0,1.3);B(g,1.8,.25,8.8,'#dfe6ee',0,3.05);B(g,1.5,.9,.1,'#14213d',0,2.3,4.52);for(const s of [-.6,.6])B(g,.35,.3,.1,'#fff6a0',s,.75,4.53);for(let k=-3;k<4;k+=2)B(g,2.04,.8,1.2,'#bfe9ff',0,2.2,k)}
+ else if(type==='jump'){for(const s of [-.9,.9])B(g,.15,1,.15,'#14213d',s,.5);for(let k=0;k<5;k++)B(g,.4,.35,.2,k%2?'#ffffff':'#e63946',-.8+k*.4,.85)}
+ else if(type==='roll'){for(const s of [-1,1])B(g,.15,2.6,.15,'#14213d',s,1.3);for(let k=0;k<5;k++)B(g,.4,.9,.2,k%2?'#14213d':'#ffd23f',-.8+k*.4,2)}
+ else if(type==='coin'){const m=new T.Mesh(disc,mat('#ffc400'));m.rotation.x=Math.PI/2;g.add(m);B(g,.14,.42,.18,'#fff3a0');g.position.y=1}
+ else{B(g,.7,.7,.7,type==='magnet'?'#e63946':'#00c2ff');B(g,.75,.2,.75,'#ffffff');g.position.y=1.1}
+ objs.push(o)}
+function row(z){const g=Math.max(0,Math.min(2,safe+pick([-1,0,1])));safe=g;
+ for(let l=0;l<3;l++){if(l===g){const r=Math.random();if(r<.06)add(r<.03?'magnet':'shield',l,z);else for(let k=-2;k<3;k++)add('coin',l,z+k*1.6)}
+  else if(Math.random()<.8)add(pick(['train','train','jump','roll']),l,z)}}
+function clear(){objs.forEach(o=>S.remove(o.g));objs=[]}
+function start(){clear();lane=safe=prev=1;y=vy=roll=dist=score=coins=hurt=magnet=0;shield=false;speed=15;next=0;gap=10;tl=1;ty=tv=troll=shake=catches=0;hero.g.position.x=0;for(let z=-30;z>-100;z-=22)row(z);resume()}
+function resume(){state='play';$('panel').hidden=true;$('pause').hidden=false}
+function show(a,b,c){$('title').textContent=a;$('text').textContent=b;$('go').textContent=c;$('panel').hidden=false;$('pause').hidden=true}
+function pause(){if(state==='play'){state='pause';show('Paused','Ready when you are.','Resume')}}
+function escaped(){state='over';beep(300,40,.6);navigator.vibrate&&navigator.vibrate(200);const s=score|0;best=Math.max(best,s);try{localStorage.setItem('railBest',best)}catch(e){}
+ setTimeout(()=>show('He got away!',`Thieves caught ${catches} · Score ${s} · Best ${best}`,'Chase again'),900)}
+function act(a){if(state!=='play')return;
+ if(a==='left'||a==='right'){prev=lane;lane=Math.max(0,Math.min(2,lane+(a==='left'?-1:1)));beep(250,350,.06)}
+ else if(a==='up'&&y===0){vy=11;roll=0;beep(300,700,.15)}
+ else if(a==='down'){if(y>0)vy=-18;roll=.7;beep(400,150,.15)}}
+function update(dt){
+ speed=Math.min(30,speed+dt*.22);const d=speed*dt;dist+=d;score+=d*2;
+ const h=hero.g.position;h.x+=(LX(lane)-h.x)*Math.min(1,dt*14);
+ if(y>0||vy>0){vy-=30*dt;y=Math.max(0,y+vy*dt);if(!y)vy=0}
+ roll=Math.max(0,roll-dt);hurt=Math.max(0,hurt-dt);magnet=Math.max(0,magnet-dt);
+ scroll.forEach(([g,len])=>{g.position.z+=d;if(g.position.z>10)g.position.z-=len});
+ next+=d;const spacing=Math.max(21,speed);if(next>=spacing){next-=spacing;row(-100+next)}
+ for(const o of objs){const p=o.g.position;p.z+=d;
+  if(o.type==='coin'){o.g.rotation.y+=dt*5;if(magnet&&p.z>-12&&p.z<2){p.x+=(h.x-p.x)*dt*12;p.y+=(y+1-p.y)*dt*12;p.z+=d}}
+  if(Math.abs(p.z)>o.len/2+.4||Math.abs(p.x-h.x)>1.2)continue;
+  if(o.type==='coin'){if(Math.abs(p.y-y-1)<1.4){o.gone=true;coins++;score+=20;gap-=.12;burst(p.x,p.y,p.z,'#ffd23f',5);beep(900,1500,.08)}}
+  else if(o.type==='magnet'){o.gone=true;magnet=8;say('Coin magnet!')}
+  else if(o.type==='shield'){o.gone=true;shield=true;say('Shield!')}
+  else if(o.type==='train'||(o.type==='jump'&&y<.9)||(o.type==='roll'&&(!roll||y>.5))){
+   if(hurt)continue;
+   const side=o.type==='train'&&p.z+o.len/2>1&&lane===o.l;
+   if(side)lane=prev===o.l?safe:prev;
+   hurt=1.2;shake=.4;burst(h.x,1.2,0,'#ffffff',14);beep(200,60,.3);
+   if(shield){shield=false;say('Shield saved you')}else{gap+=side?2.5:4.5;say('He is getting away!')}
+   if(!side)o.gone=true}
+ }
+ gap-=dt*.15;
+ const tz=-gap,near=(l,type)=>objs.some(o=>o.l===l&&o.type===type&&o.g.position.z+o.len/2>tz-7&&o.g.position.z-o.len/2<tz+1);
+ if(near(tl,'train'))tl=[tl-1,tl+1,1,0,2].find(l=>l>=0&&l<3&&!near(l,'train'))??tl;
+ if(near(tl,'jump')&&!ty)tv=10;if(near(tl,'roll'))troll=.5;
+ if(ty>0||tv>0){tv-=30*dt;ty=Math.max(0,ty+tv*dt);if(!ty)tv=0}troll=Math.max(0,troll-dt);
+ if(gap<=1.5){catches++;score+=1000;burst(bot.g.position.x,1.5,tz,'#ffd23f',40);beep(500,1500,.5);say('Caught him! +1000. Next thief!');gap=12+Math.min(3,catches)}
+ if(gap>18)return escaped();
+objs=objs.filter(o=>{if(o.gone||o.g.position.z>12){S.remove(o.g);return false}return true});
+}
+function frame(ts){
+ const dt=Math.min((ts-last)/1000||0,.04);last=ts;
+ if(state!=='pause'){time+=dt;noteT-=dt;if(noteT<0)$('note').textContent=''}
+ if(state==='play')update(dt);
+ const h=hero.g.position,menu=state==='menu';
+ hero.g.rotation.y=menu?Math.PI:0;
+ if(state==='play'){run(hero,time*(9+speed*.25),y>0);h.y=y;hero.body.rotation.x=roll?-1.5:0;hero.body.position.y=roll?.5:0}
+ if(state!=='pause'){run(bot,time*(9+speed*.25)+1,ty>0);const b=bot.g.position;
+  b.z+=((menu?-4:state==='over'?-35:-gap)-b.z)*Math.min(1,dt*3);b.x+=((menu?1.5:LX(tl))-b.x)*Math.min(1,dt*9);b.y=ty;
+  bot.body.rotation.x=troll?-1.5:0;bot.body.position.y=troll?.5:0;
+  hero.g.visible=!(hurt&&time*12%2<1);shake=Math.max(0,shake-dt);
+  if(state==='play'&&!y&&Math.random()<.3)burst(h.x,.1,.4,'#d9c3a0',1);
+  parts.forEach(q=>{q.t-=dt;q.v[1]-=12*dt;q.m.position.x+=q.v[0]*dt;q.m.position.y+=q.v[1]*dt;q.m.position.z+=q.v[2]*dt;if(q.t<=0)S.remove(q.m)});
+  for(let i=parts.length;i--;)if(parts[i].t<=0)parts.splice(i,1)}
+ for(const m of lines){m.visible=state==='play';if(m.visible){m.position.z+=speed*2.5*dt;if(m.position.z>8)m.position.z=-60}}
+ cam.fov=(cam.aspect<1?72:58)+(state==='play'?(speed-15)*.5:0);cam.updateProjectionMatrix();
+ cam.position.set(h.x*.6+(Math.random()-.5)*shake,5+y*.3+(Math.random()-.5)*shake,7.5);cam.lookAt(h.x*.6,1.6,-7);
+ if(!menu){$('score').textContent=score|0;$('coins').textContent=coins;$('gap').textContent=Math.ceil(gap)}
+ R.render(S,cam);requestAnimationFrame(frame)}
+bot.g.position.z=-4;
+$('go').onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}$('go').blur();state==='pause'?resume():start()};
+$('pause').onclick=pause;
+let p0=null;
+R.domElement.onpointerdown=e=>p0=[e.clientX,e.clientY];
+onpointermove=e=>{if(!p0)return;const dx=e.clientX-p0[0],dy=e.clientY-p0[1];if(Math.max(Math.abs(dx),Math.abs(dy))<28)return;act(Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up');p0=null};
+onpointerup=onpointercancel=()=>p0=null;
+addEventListener('keydown',e=>{const a={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up'}[e.key];if(a){e.preventDefault();e.repeat||act(a)}else if(e.key==='Escape')pause()});
+document.addEventListener('visibilitychange',()=>document.hidden&&pause());
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
